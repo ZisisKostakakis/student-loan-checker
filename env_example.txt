@@ -1,0 +1,4 @@
+SLC_EMAIL=your.email@example.com
+SLC_PASSWORD=your_password_here
+SLC_SECRET_CODE=your_secret_code_here
+

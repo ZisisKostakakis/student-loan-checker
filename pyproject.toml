@@ -1,7 +1,7 @@
 [project]
 name = "playright-auto"
 version = "0.1.0"
-description = "Add your description here"
+description = "Student Loans Company (SLC) Balance Scraper Bot - Automated bot using Playwright to retrieve student loan information"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [

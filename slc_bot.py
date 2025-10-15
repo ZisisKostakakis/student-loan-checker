@@ -8,12 +8,8 @@ import time
 
 from dotenv import load_dotenv
 from playwright.sync_api import (
-    Browser,
     Page,
     sync_playwright,
-)
-from playwright.sync_api import (
-    TimeoutError as PlaywrightTimeoutError,
 )
 
 
@@ -40,7 +36,7 @@ class SLCBot:
             "https://logon.slc.co.uk/welcome/secured/login?svc=ors&_locale=en_GB_GOVUK"
         )
 
-    def run(self) -> tuple[str, str, str, str, str, str]:
+    def run(self) -> tuple[str, str, str, str, str]:
         """Main execution method."""
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(headless=self.headless)
@@ -70,22 +66,28 @@ class SLCBot:
 
                 # Step 4: Navigate to balance page and scrape
                 print("💰 Retrieving loan balance...")
-                balance, salary_repayment, direct_repayment, interest_added, interest_as_of_date, interest_as_of_date = self._get_balance(page)
+                (
+                    balance,
+                    salary_repayment,
+                    direct_repayment,
+                    interest_added,
+                    interest_rate,
+                ) = self._get_balance(page)
 
                 if balance:
-                    print(f"\n✅ Successfully retrieved balance: {balance}")
-                    return balance, salary_repayment, direct_repayment, interest_added, interest_as_of_date, interest_as_of_date
+                    return (
+                        balance,
+                        salary_repayment,
+                        direct_repayment,
+                        interest_added,
+                        interest_rate,
+                    )
                 else:
                     print("\n❌ Failed to retrieve balance")
-                    return "", "", "", "", "", ""
+                    return "", "", "", "", ""
 
             except Exception as e:
                 print(f"\n❌ Error occurred: {str(e)}")
-                # Take screenshot for debugging
-                # screenshot_path = f"screenshots/error_{int(time.time())}.png"
-                # os.makedirs("screenshots", exist_ok=True)
-                # page.screenshot(path=screenshot_path)
-                # print(f"📸 Screenshot saved to: {screenshot_path}")
                 raise
 
             finally:
@@ -114,7 +116,7 @@ class SLCBot:
                         print("✅ Accepted cookies")
                         page.wait_for_timeout(1000)
                         return
-                except Exception as e:
+                except Exception:
                     continue
 
         except Exception as e:
@@ -126,20 +128,19 @@ class SLCBot:
             # Wait for login form to be visible
             page.wait_for_load_state("domcontentloaded")
 
-            # Look for email/username field
+            # Enter email
             email_selector = 'input[type="text"][id="userId"]'
             email_field = page.locator(email_selector)
             email_field.fill(self.email)
 
+            # Enter password
             password_selector = 'input[type="password"][id="password"]'
-
             password_field = page.locator(password_selector)
             password_field.fill(self.password)
 
+            # Click submit button
             submit_selector = 'button[type="button"][id="action-primary-0"]'
-
             submit_button = page.locator(submit_selector)
-
             submit_button.click()
 
             page.wait_for_load_state("networkidle", timeout=30000)
@@ -155,101 +156,60 @@ class SLCBot:
             page.wait_for_load_state("domcontentloaded")
             time.sleep(2)  # Give page time to fully render
 
-            # Look for secret code / 2FA input field
+            # Enter secret code
             code_selector = 'input[type="password"][id="secretAnswer"]'
-
             code_field = page.locator(code_selector)
             code_field.fill(self.secret_code)
 
-            if not code_field:
-                # Maybe we're already past 2FA or it's not required
-                print(
-                    "ℹ️ No secret code field found - might not be required or already passed"
-                )
-                return
-
-            # Enter the secret code
-            code_field.fill(self.secret_code)
-
+            # Click verify button
             verify_selector = 'button[type="button"][id="action-primary-0"]'
-
             verify_button = page.locator(verify_selector)
-
             verify_button.click()
 
         except Exception as e:
             print(f"⚠️ Secret code entry issue: {str(e)}")
             raise
 
-    def _get_balance(self, page: Page) -> tuple[str, str, str, str, str, str]:
+    def _get_balance(self, page: Page) -> tuple[str, str, str, str, str]:
         """
         Navigate to the balance page and scrape the remaining loan balance.
 
         Returns:
-            The loan balance as a string, or None if not found
+            Tuple of (balance, salary_repayment, direct_repayment, interest_added, interest_rate)
         """
         try:
             time.sleep(2)
 
-            # Look for balance on current page first
-            """
-            <p class="govuk-body govuk-!-margin-bottom-3 govuk-!-font-size-36" id="balanceId_1">
-                    £22,299.56
-            &nbsp;&nbsp;&nbsp;&nbsp;<label id="plantype-name-undergraduatePlan2" style="display: none"> Plan 2 </label> 
-                </p>
-            """
+            # Scrape balance
             balance_selector = '[id="balanceId_1"]'
-            balance_field = page.locator(balance_selector)
-            balance = balance_field.inner_text()
-            """
-            <td id="salaryRepaymentAmountId-1" class="govuk-table__cell govuk-phase-banner__text" style="text-align: right;font-size: 18px;white-space: nowrap;">
-                    -£764.00
-            </td>
-            """
+            balance = page.locator(balance_selector).inner_text()
+
+            # Scrape salary repayment
             salary_repayment_selector = '[id="salaryRepaymentAmountId-1"]'
-            salary_repayment_field = page.locator(salary_repayment_selector)
-            salary_repayment = salary_repayment_field.inner_text()
+            salary_repayment = page.locator(salary_repayment_selector).inner_text()
 
-            """
-            <td id="directRepaymentAmountId-1" class="govuk-table__cell govuk-phase-banner__text" style="text-align: right;font-size: 18px;white-space: nowrap;">
-                    -£1,500.00
-             </td>
-            """
+            # Scrape direct repayment
             direct_repayment_selector = '[id="directRepaymentAmountId-1"]'
-            direct_repayment_field = page.locator(direct_repayment_selector)
-            direct_repayment = direct_repayment_field.inner_text()
+            direct_repayment = page.locator(direct_repayment_selector).inner_text()
 
-            """
-            <td id="interestAddedAmountId-1" class="govuk-table__cell" style="text-align: right;font-size: 18px;white-space: nowrap;">
-                        +£481.14
-            </td>
-            """
+            # Scrape interest added
             interest_added_selector = '[id="interestAddedAmountId-1"]'
-            interest_added_field = page.locator(interest_added_selector)
-            interest_added = interest_added_field.inner_text()
+            interest_added = page.locator(interest_added_selector).inner_text()
 
-            """
-            <p id="interestAsOfDateId-1" class="govuk-body" style="font-size: 24px;margin-top: -5px; margin-bottom: 20px; ">
-                                <!-- when paymentInterestRate and repaymentInterestRate are not null -->
-                                    3.2%
-                                    <!-- when repaymentInterestRate is null or '0' and paymentInterestRate is not null then show paymentInterestRate-->
-                            </p>
-            """
-            interest_as_of_date_selector = '[id="interestAsOfDateId-1"]'
-            interest_as_of_date_field = page.locator(interest_as_of_date_selector)
-            interest_as_of_date = interest_as_of_date_field.inner_text()
+            # Scrape interest rate
+            interest_rate_selector = '[id="interestAsOfDateId-1"]'
+            interest_rate = page.locator(interest_rate_selector).inner_text()
 
             return (
                 balance,
                 salary_repayment,
                 direct_repayment,
                 interest_added,
-                interest_as_of_date,
-                interest_as_of_date,
+                interest_rate,
             )
         except Exception as e:
             print(f"❌ Failed to retrieve balance: {str(e)}")
-            return "", "", "", "", "", ""
+            return "", "", "", "", ""
 
 
 def main():
@@ -281,19 +241,25 @@ def main():
         headless=False,  # Set to True to run without visible browser
     )
 
-    balance, salary_repayment, direct_repayment, interest_added, interest_as_of_date, interest_as_of_date = bot.run()
+    (
+        balance,
+        salary_repayment,
+        direct_repayment,
+        interest_added,
+        interest_rate,
+    ) = bot.run()
+
     if not balance:
         print("❌ Error: Failed to retrieve balance")
         return
 
-    if balance:
-        print(f"\n{'=' * 50}")
-        print(f"🎯 FINAL RESULT: Your student loan balance is {balance}")
-        print(f"🎯 FINAL RESULT: Your student loan salary repayment is {salary_repayment}")
-        print(f"🎯 FINAL RESULT: Your student loan direct repayment is {direct_repayment}")
-        print(f"🎯 FINAL RESULT: Your student loan interest added is {interest_added}")
-        print(f"🎯 FINAL RESULT: Your student loan interest as of date is {interest_as_of_date}")
-        print(f"{'=' * 50}\n")
+    print(f"\n{'=' * 50}")
+    print(f"💰 Balance: {balance}")
+    print(f"💼 Salary Repayment: {salary_repayment}")
+    print(f"💳 Direct Repayment: {direct_repayment}")
+    print(f"📈 Interest Added: {interest_added}")
+    print(f"📊 Interest Rate: {interest_rate}")
+    print(f"{'=' * 50}\n")
 
 
 if __name__ == "__main__":
