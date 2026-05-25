@@ -3,14 +3,36 @@ Student Loans Company (SLC) Balance Scraper Bot
 This bot automates logging into the SLC portal and retrieving the student loan balance.
 """
 
+import argparse
 import os
+import re
 import time
+from typing import Optional
 
 from dotenv import load_dotenv
 from playwright.sync_api import (
     Page,
     sync_playwright,
 )
+
+
+def parse_currency(text: str) -> Optional[float]:
+    """Parse a GBP currency string from the SLC portal into a float.
+
+    Handles strings like "£1,234.56", "1234.5", "-£10", " £ 0.00 ", "".
+    Returns None on unparseable input — callers decide how to react.
+    """
+    if text is None:
+        return None
+    s = text.strip()
+    if not s:
+        return None
+    # Strip currency symbols, commas, and surrounding whitespace.
+    cleaned = re.sub(r"[£$€,\s]", "", s)
+    try:
+        return float(cleaned)
+    except ValueError:
+        return None
 
 
 class SLCBot:
@@ -212,10 +234,32 @@ class SLCBot:
             return "", "", "", "", ""
 
 
+def _build_arg_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(description="Student Loans Company balance scraper")
+    group = p.add_mutually_exclusive_group()
+    group.add_argument(
+        "--headless",
+        dest="headless",
+        action="store_true",
+        help="Run Chromium without a visible window (default)",
+    )
+    group.add_argument(
+        "--headed",
+        dest="headless",
+        action="store_false",
+        help="Run Chromium with a visible window (for debugging)",
+    )
+    # Default behaviour: headless unless SLC_HEADED=1 is set in the environment.
+    p.set_defaults(headless=os.getenv("SLC_HEADED", "0") != "1")
+    return p
+
+
 def main():
     """Main entry point for the bot."""
     # Load environment variables from .env file
     load_dotenv()
+
+    args = _build_arg_parser().parse_args()
 
     # Get credentials from environment variables
     email = os.getenv("SLC_EMAIL")
@@ -238,7 +282,7 @@ def main():
         email=email,
         password=password,
         secret_code=secret_code or "",
-        headless=False,  # Set to True to run without visible browser
+        headless=args.headless,
     )
 
     (
